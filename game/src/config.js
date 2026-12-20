@@ -19,24 +19,24 @@ export const PALETTE = {
 export const ISLANDS = [
   { id: 'neira', name: 'Banda Neira', x: 0, z: 0, r: 560, h: 96,
     strip: { x: -40, z: 60, heading: 95, length: 620, width: 34, surface: 'asphalt' },
-    town: true, label: 'BANDA NEIRA' },
+    town: true, villageAngle: -2.661, label: 'BANDA NEIRA' },
   { id: 'run', name: 'Pulau Run', x: -1380, z: -720, r: 400, h: 74,
     strip: { x: -1380, z: -720, heading: 40, length: 430, width: 26, surface: 'grass' },
-    town: true, label: 'PULAU RUN' },
+    town: true, villageAngle: 0.481, label: 'PULAU RUN' },
   { id: 'ai', name: 'Pulau Ai', x: 1250, z: -980, r: 440, h: 82,
     strip: { x: 1250, z: -980, heading: 140, length: 470, width: 26, surface: 'grass' },
-    town: true, label: 'PULAU AI' },
+    town: true, villageAngle: 2.477, label: 'PULAU AI' },
   { id: 'hatta', name: 'Pulau Hatta', x: 1520, z: 980, r: 380, h: 68,
     strip: { x: 1520, z: 980, heading: 175, length: 450, width: 26, surface: 'coral' },
-    town: true, label: 'PULAU HATTA' },
+    town: true, villageAngle: -2.569, label: 'PULAU HATTA' },
   { id: 'api', name: 'Gunung Api', x: -420, z: 780, r: 330, h: 268,
     strip: null, volcano: true, label: 'GUNUNG API' },
   { id: 'nailaka', name: 'Nailaka', x: 640, z: 520, r: 130, h: 26,
-    strip: null, label: 'NAILAKA' },
+    strip: null, hamlet: true, label: 'NAILAKA' },
   { id: 'batuk', name: 'Batu Kora', x: -720, z: -380, r: 110, h: 22,
     strip: null, label: 'BATU KORA' }, // low islet on the Neira–Run line, in the shot-1 sightline
   { id: 'pisang', name: 'Pulau Pisang', x: -900, z: 1150, r: 150, h: 30,
-    strip: null, label: 'PULAU PISANG' },
+    strip: null, hamlet: true, label: 'PULAU PISANG' },
 ];
 
 // The three airframes the pilot can fly. Stats are multipliers on the base model.

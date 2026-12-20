@@ -5,7 +5,7 @@
 import { islandById } from './config.js';
 
 export function createAutopilot() {
-  return { active: false, target: null, mode: 'route' }; // mode: route | final | land
+  return { active: false, target: null, mode: 'route', pattern: null }; // mode: route | pattern | final | land
 }
 
 // Steer toward a point (x, y, z). Writes into the shared input object.
@@ -29,24 +29,51 @@ export function autopilotStep(G, input, dt) {
     const rx = p.x - strip.x, rz = p.z - strip.z;
     let along = rx * ax + rz * az; // signed metres along the centreline
     if (along > 0) { ax = -ax; az = -az; along = -along; }
-    const perpX = rx - ax * along, perpZ = rz - az * along;
-    const aimAlong = Math.min(along + 100, 0);
-    const aimX = strip.x + ax * aimAlong - perpX * 1.5;
-    const aimZ = strip.z + az * aimAlong - perpZ * 1.5;
+    // Latch the landing direction on first entry into final. The axis
+    // flip above reverses the moment the plane's projection crosses the
+    // strip centre, which would swing the aim point ~200 m to the far
+    // side and command a 170° turn in the last metres (v3 fine probe:
+    // roll -0.95, heading 148° → 201°, field landing, grade D). The
+    // landing direction is the side the plane arrived from; crossing
+    // the centre does not change it.
+    if (G.autopilot.landAx === undefined) {
+      G.autopilot.landAx = ax; G.autopilot.landAz = az;
+    }
+    const lx = G.autopilot.landAx, lz = G.autopilot.landAz;
+    // Aim along the latched landing direction, not the flipped axis.
+    const alongL = rx * lx + rz * lz; // signed along the landing direction
+    const perpLX = rx - lx * alongL, perpLZ = rz - lz * alongL;
+    // Fixed 100 m lookahead. The old aimAlong = min(along + 100, 0)
+    // clamped the aim to the strip centre, so in the last 100 m the
+    // lookahead collapsed to nothing: the same few metres of cross-track
+    // error then demanded a ~40° turn, the plane S-turned across the
+    // line and touched down crabbed, off the strip (v2 and the v3 probe
+    // both: grade D, 24 m off-centreline default). Aiming 100 m ahead
+    // of the plane's projection keeps the correction gentle all the way
+    // past the threshold; the glide puts the plane down at the centre.
+    const aimAlong = alongL + 100;
+    // Bound the lateral correction so a big offset never commands a wild turn.
+    let aimLatX = -perpLX * 1.5, aimLatZ = -perpLZ * 1.5;
+    const latLen = Math.hypot(aimLatX, aimLatZ);
+    if (latLen > 30) { aimLatX *= 30 / latLen; aimLatZ *= 30 / latLen; }
+    const aimX = strip.x + lx * aimAlong + aimLatX;
+    const aimZ = strip.z + lz * aimAlong + aimLatZ;
     dx = aimX - p.x; dz = aimZ - p.z;
     dist = Math.hypot(dx, dz);
-    // Glide slope to the strip, terrain-aware: the plane must clear every
-    // hill on the way in, so the required altitude is the max over the
-    // approach path of (ground + 10 m + glide * distance ahead). That
-    // profile clears the hill at the strip corridor's edge and joins the
-    // glide smoothly instead of diving when a floor drops away.
-    wantAlt = Math.max(4, 3 + Math.max(0, -along) * 0.09);
+    // Glide slope to the strip, terrain-aware, along the LATCHED landing
+    // direction. The old normalized `along` is always negative, so past
+    // the strip centre the required altitude ROSE (3 + distance * 0.09)
+    // and the plane climbed away instead of touching down (v3 probe:
+    // vs +2.4, 500 m past the centre, still flying). With the signed
+    // alongL the glide flattens to 4 m past the centre and the plane
+    // settles onto the strip.
+    wantAlt = Math.max(4, 3 + Math.max(0, -alongL) * 0.09);
     if (G.groundAhead) {
       const s = 0.09;
       let need = wantAlt;
-      for (let d = 0; d <= Math.min(300, -along); d += 60) {
-        const gx = strip.x + ax * (along + d);
-        const gz = strip.z + az * (along + d);
+      for (let d = 0; d <= Math.min(300, -alongL); d += 60) {
+        const gx = strip.x + lx * (alongL + d);
+        const gz = strip.z + lz * (alongL + d);
         const g = G.groundAhead(gx, gz);
         // Flat strip/sea needs no clearance — only real terrain counts,
         // or the profile would hold the plane 10 m over the runway itself.
@@ -58,6 +85,9 @@ export function autopilotStep(G, input, dt) {
   } else {
     dx = t.x - p.x; dz = t.z - p.z;
     dist = Math.hypot(dx, dz);
+    // Leaving final: forget the latched landing direction, so the next
+    // approach re-latches from the side the plane arrives from.
+    G.autopilot.landAx = undefined; G.autopilot.landAz = undefined;
   }
   // Heading convention: forward = (cos h, -sin h).
   const wantH = Math.atan2(-dz, dx);
@@ -82,10 +112,13 @@ export function autopilotStep(G, input, dt) {
   input.pitch = Math.max(-0.6, Math.min(0.7, altErr * altGain + (p.vs < -5 ? 0.15 : 0)));
   // Stall recovery first: nose down, power up — never fight the stall.
   if (p.stalled) { input.pitch = -0.35; input.throttle = 1; }
-  // Flare only in the last metres and only while actually sinking fast:
-  // flaring at 7 m floats the plane 50 m past the strip, it turns back
-  // and touches down off the edge. At 4 m there is no time to float.
-  const onShortFinal = (G.autopilot.mode === 'land' && G._along !== undefined && G._along > -40 && p.y < 4 && p.vs < -2);
+  // Flare only in the last metres and only while actually sinking fast.
+  // The old y < 4 m trigger floats the plane: at 4 m the flare arrests
+  // the descent (vs -2.5 → 0) a full 8 m before the strip, so the plane
+  // floats past the centre and never touches down on the runway (v3
+  // fine probe). At 3.2 m — 0.7 m above the strip — the plane is on the
+  // ground before the float can take hold, and the flare still counts.
+  const onShortFinal = (G.autopilot.mode === 'land' && G._along !== undefined && G._along > -40 && p.y < 3.2 && p.vs < -2);
   if (onShortFinal) {
     // Flare only while actually sinking fast, power on: pitch 0.25 so
     // the landing counts as flared, but it never holds a gentle descent up.
@@ -146,6 +179,39 @@ export function stageShot(G, mode) {
     G.autopilot.mode = 'land';
   }
   return G.autopilot.target;
+}
+
+// Downwind/base pattern for the full-sortie landing. After the last ring
+// the plane is high (~130 m) and off the centreline, too high for the
+// 0.09 glide — flying straight in overshoots the strip and lands in the
+// field beside it (v2: grade D, 24 m off-centreline default). The pattern
+// bleeds altitude on a downwind leg, turns base, and joins final at the
+// same gate shot 3 stages from (620 m out, ~62 m), where the proven
+// final logic takes over.
+export function buildPattern(G) {
+  const strip = G.destIsland.strip;
+  const hd = strip.heading * Math.PI / 180;
+  // Landing travel direction: the strip axis, flipped so the plane
+  // approaches from the side it is on (same rule as the final branch).
+  let ax = Math.cos(hd), az = Math.sin(hd);
+  const rx = G.plane.x - strip.x, rz = G.plane.z - strip.z;
+  if (rx * ax + rz * az > 0) { ax = -ax; az = -az; }
+  // Perpendicular: the side the plane is already on, so the pattern
+  // never crosses over the strip.
+  let nx = -az, nz = ax;
+  if (rx * nx + rz * nz < 0) { nx = -nx; nz = -nz; }
+  const sx = strip.x, sz = strip.z;
+  return {
+    points: [
+      // downwind: past the strip, offset to the side, still high
+      { x: sx + ax * 250 + nx * 320, y: 100, z: sz + az * 250 + nz * 320 },
+      // base: abeam the final gate, turning toward the runway
+      { x: sx - ax * 620 + nx * 320, y: 75, z: sz - az * 620 + nz * 320 },
+      // final gate: on the centreline, 620 m out, ~62 m — the shot-3 gate
+      { x: sx - ax * 620, y: 62, z: sz - az * 620 },
+    ],
+    i: 0,
+  };
 }
 
 // A full autopilot sortie for the debrief shot: takeoff, rings, land.

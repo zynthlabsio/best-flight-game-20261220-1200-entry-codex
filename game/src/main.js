@@ -25,7 +25,7 @@ import { buildDebrief } from './debrief.js';
 import { radioSay, radioIdleTick } from './radio.js';
 import { createParticles, volcanoSmoke, squallRain, crashSmoke } from './particles.js';
 import { showScreen, hideScreens, renderTitle, renderBriefing, renderDebrief, renderHangar } from './ui.js';
-import { createAutopilot, autopilotStep, stageShot, stageFullSortie, stripHeadingRad } from './shots.js';
+import { createAutopilot, autopilotStep, stageShot, stageFullSortie, stripHeadingRad, buildPattern } from './shots.js';
 
 const THREE = window.THREE;
 
@@ -274,6 +274,21 @@ function stepGame(dt, rawDt) {
       G.autopilot.target = { x: G.destIsland.strip.x, y: 3, z: G.destIsland.strip.z };
       const dStrip = distanceTo(plane, G.destIsland.strip.x, G.destIsland.strip.z);
       if (G.autopilot.mode === 'final' && dStrip < 350) G.autopilot.mode = 'land';
+    } else if (G.autopilot.mode === 'pattern') {
+      // Fly the downwind/base pattern, one waypoint at a time; reaching
+      // the last waypoint (the final gate) hands over to the proven
+      // final logic. Steering is the route branch of autopilotStep.
+      const pat = G.autopilot.pattern;
+      const wp = pat.points[pat.i];
+      G.autopilot.target = wp;
+      const dWp = Math.hypot(plane.x - wp.x, plane.z - wp.z);
+      if (dWp < 160) {
+        pat.i += 1;
+        if (pat.i >= pat.points.length) {
+          G.autopilot.mode = 'final';
+          G.autopilot.target = { x: G.destIsland.strip.x, y: 3, z: G.destIsland.strip.z };
+        }
+      }
     } else if (G.nextRing) {
       G.autopilot.target = G.nextRing;
     }
@@ -285,10 +300,12 @@ function stepGame(dt, rawDt) {
     }
     if (G.phase === 'flying' && G.autopilot.mode === 'route' && plane.flying
       && G.ringsPassed >= G.ringsTotal) {
-      // All rings passed: head for the destination strip and land.
-      // (Count rings, not a null nextRing: the first frame after staging
-      // has not computed the next ring yet.)
-      G.autopilot.mode = 'final';
+      // All rings passed: fly the downwind/base pattern instead of diving
+      // straight for the strip — the direct line arrives too high and off
+      // the centreline and lands in the field (v2: grade D). The pattern
+      // joins final at the shot-3 gate (620 m out, ~62 m).
+      G.autopilot.pattern = buildPattern(G);
+      G.autopilot.mode = 'pattern';
     }
   } else {
     pollInput(input, dt);

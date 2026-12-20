@@ -121,13 +121,21 @@ export function buildTerrain(THREE, scene) {
     reef.rotation.x = -Math.PI / 2;
     reef.position.set(isl.x, 0.7, isl.z);
     group.add(reef);
+    // A fainter outer reef flat, so the shallows read in layers, not one band.
+    const reef2 = new THREE.Mesh(new THREE.RingGeometry(isl.r * 1.3, isl.r * 1.55, 32),
+      new THREE.MeshBasicMaterial({ color: 0x2a9d8f, transparent: true, opacity: 0.16, depthWrite: false }));
+    reef2.rotation.x = -Math.PI / 2;
+    reef2.position.set(isl.x, 0.6, isl.z);
+    group.add(reef2);
 
     // Anchored boats off the town shore: a hull, a mast, a cream sail.
-    if (isl.town) {
+    // Hamlets get two sail-less canoes instead.
+    if (isl.town || isl.hamlet) {
       const brng = mulberry32(9000 + Math.floor(isl.x));
       const boatHull = new THREE.MeshStandardMaterial({ color: 0x7a4a26, roughness: 0.9 });
       const boatSail = new THREE.MeshStandardMaterial({ color: 0xf2e6c9, roughness: 0.9, side: THREE.DoubleSide });
-      for (let b = 0; b < 3; b++) {
+      const boatCount = isl.town ? 5 : 2;
+      for (let b = 0; b < boatCount; b++) {
         const a = brng() * Math.PI * 2;
         const d = isl.r * (1.12 + brng() * 0.25);
         const bx = isl.x + Math.cos(a) * d, bz = isl.z + Math.sin(a) * d;
@@ -138,10 +146,12 @@ export function buildTerrain(THREE, scene) {
         const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 6.5, 5), trunkMat);
         mast.position.y = 4.4;
         boat.add(mast);
-        const sail = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 5.2), boatSail);
-        sail.position.set(1.6, 4.6, 0);
-        sail.rotation.y = Math.PI / 2;
-        boat.add(sail);
+        if (isl.town) {
+          const sail = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 5.2), boatSail);
+          sail.position.set(1.6, 4.6, 0);
+          sail.rotation.y = Math.PI / 2;
+          boat.add(sail);
+        }
         boat.position.set(bx, 0.4, bz);
         boat.rotation.y = brng() * Math.PI * 2;
         group.add(boat);
@@ -174,21 +184,82 @@ export function buildTerrain(THREE, scene) {
       top.position.set(px, gh + 8, pz);
       group.add(top);
     }
+    // Houses: a hut + a red pyramid roof. The strip stays clear — a hut
+    // on the runway would read as a crash waiting to happen.
+    const nearStrip = (px, pz) => {
+      if (!isl.strip) return false;
+      const s = isl.strip;
+      const dx = px - s.x, dz = pz - s.z;
+      const hd = s.heading * Math.PI / 180;
+      const along = Math.abs(dx * Math.cos(hd) + dz * Math.sin(hd));
+      const across = Math.abs(-dx * Math.sin(hd) + dz * Math.cos(hd));
+      return along < s.length / 2 + 30 && across < s.width / 2 + 20;
+    };
+    const placeHut = (px, pz, s = 1) => {
+      const gh = groundHeightAt(px, pz);
+      if (gh < 2.5 || nearStrip(px, pz)) return;
+      const hut = new THREE.Mesh(new THREE.BoxGeometry(5 * s, 3.4 * s, 4.5 * s), hutMat);
+      hut.position.set(px, gh + 1.7 * s, pz);
+      hut.rotation.y = prng() * Math.PI;
+      group.add(hut);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(4.2 * s, 2.4 * s, 4), hutRoof);
+      roof.position.set(px, gh + 4.6 * s, pz);
+      roof.rotation.y = Math.PI / 4 + prng() * 0.2;
+      group.add(roof);
+    };
     if (isl.town) {
+      // Town centre: the original scattered cluster.
       for (let i = 0; i < 7; i++) {
         const a = prng() * Math.PI * 2;
         const d = isl.r * (0.3 + prng() * 0.3);
-        const px = isl.x + Math.cos(a) * d, pz = isl.z + Math.sin(a) * d;
-        const gh = groundHeightAt(px, pz);
-        if (gh < 2.5) continue;
-        const hut = new THREE.Mesh(new THREE.BoxGeometry(5, 3.4, 4.5), hutMat);
-        hut.position.set(px, gh + 1.7, pz);
-        hut.rotation.y = prng() * Math.PI;
-        group.add(hut);
-        const roof = new THREE.Mesh(new THREE.ConeGeometry(4.2, 2.4, 4), hutRoof);
-        roof.position.set(px, gh + 4.6, pz);
-        roof.rotation.y = Math.PI / 4 + prng() * 0.2;
-        group.add(roof);
+        placeHut(isl.x + Math.cos(a) * d, isl.z + Math.sin(a) * d);
+      }
+      // Coastal village: a second, tighter cluster on the shore that
+      // faces the mail route (villageAngle), the settlement the mail
+      // boat actually serves. A wooden jetty runs out from its beach.
+      const va = isl.villageAngle ?? prng() * Math.PI * 2;
+      for (let i = 0; i < 6; i++) {
+        const a = va + (prng() - 0.5) * 0.7;
+        const d = isl.r * (0.68 + prng() * 0.2);
+        placeHut(isl.x + Math.cos(a) * d, isl.z + Math.sin(a) * d, 0.9 + prng() * 0.3);
+      }
+      // Whitewashed chapel tower above the town, on the far side from the
+      // village — the landmark pilots steer by, visible across the bay.
+      const ta = va + Math.PI;
+      const tx = isl.x + Math.cos(ta) * isl.r * 0.32, tz = isl.z + Math.sin(ta) * isl.r * 0.32;
+      const tgh = groundHeightAt(tx, tz);
+      if (tgh >= 2.5 && !nearStrip(tx, tz)) {
+        const towerMat = new THREE.MeshStandardMaterial({ color: 0xf2ead8, roughness: 0.9 });
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(7, 16, 7), towerMat);
+        tower.position.set(tx, tgh + 8, tz);
+        group.add(tower);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(5.6, 4, 4), hutRoof);
+        cap.position.set(tx, tgh + 18, tz);
+        cap.rotation.y = Math.PI / 4;
+        group.add(cap);
+      }
+      // Jetty: planks on posts, running out to sea from the village shore.
+      const jettyMat = new THREE.MeshStandardMaterial({ color: 0x7a5a34, roughness: 1 });
+      for (let i = 0; i < 6; i++) {
+        const d = isl.r * 1.02 + i * 7;
+        const px = isl.x + Math.cos(va) * d, pz = isl.z + Math.sin(va) * d;
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(8, 0.5, 3), jettyMat);
+        plank.position.set(px, 1.2, pz);
+        plank.rotation.y = -va;
+        group.add(plank);
+        if (i % 2 === 0) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 2.6, 5), jettyMat);
+          post.position.set(px, 0.6, pz);
+          group.add(post);
+        }
+      }
+    }
+    if (isl.hamlet) {
+      // A hamlet on the far islets: three huts above the beach.
+      for (let i = 0; i < 3; i++) {
+        const a = prng() * Math.PI * 2;
+        const d = isl.r * (0.3 + prng() * 0.3);
+        placeHut(isl.x + Math.cos(a) * d, isl.z + Math.sin(a) * d, 0.85);
       }
     }
 
