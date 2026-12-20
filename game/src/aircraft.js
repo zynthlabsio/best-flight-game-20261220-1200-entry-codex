@@ -51,10 +51,68 @@ export function buildAircraft(THREE, airframeId) {
   const stab = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.12, 1.1), cream);
   stab.position.set(0, 0.5, 5.0);
   group.add(stab);
+  for (const side of [-1, 1]) {
+    const stabTip = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.14, 1.1), teal);
+    stabTip.position.set(side * 1.75, 0.5, 5.0);
+    group.add(stabTip);
+  }
   const fin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.5, 1.2), teal);
   fin.position.set(0, 1.1, 5.0);
   fin.rotation.x = -0.25;
   group.add(fin);
+  // Mail-star roundel on both sides of the fin: cream disc, red star dot.
+  const roundelMat = new THREE.MeshBasicMaterial({ color: 0xf2e6c9 });
+  const roundelDot = new THREE.MeshBasicMaterial({ color: 0xc23b2a });
+  for (const side of [-1, 1]) {
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), roundelMat);
+    disc.position.set(side * 0.07, 1.15, 5.0);
+    disc.rotation.y = side * Math.PI / 2;
+    disc.rotation.x = -0.25;
+    group.add(disc);
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 12), roundelDot);
+    dot.position.set(side * 0.075, 1.15, 5.0);
+    dot.rotation.y = side * Math.PI / 2;
+    dot.rotation.x = -0.25;
+    group.add(dot);
+  }
+  // Teal cheatline along each fuselage side, over the red — angled a
+  // touch so it hugs the fuselage taper (narrow nose, wide tail).
+  for (const side of [-1, 1]) {
+    const cheat = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 4.4), teal);
+    cheat.position.set(side * 0.7, 0.15, 0.4);
+    cheat.rotation.y = side * 0.068;
+    group.add(cheat);
+  }
+  // Roof antenna, exhaust stubs, tail position light.
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 5), dark);
+  antenna.position.set(0, 1.25, -0.6);
+  antenna.rotation.x = 0.35;
+  group.add(antenna);
+  for (const side of [-1, 1]) {
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.5, 6), dark);
+    exhaust.rotation.z = Math.PI / 2;
+    exhaust.position.set(side * 0.8, -0.25, -2.2);
+    group.add(exhaust);
+  }
+  const tailLight = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xfff2c8 }));
+  tailLight.position.set(0, 0.25, 5.35);
+  group.add(tailLight);
+  // Wingtip navigation lights: red port, green starboard.
+  const navL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xff2a1a }));
+  navL.position.set(-5.85, 1.05, -0.2);
+  group.add(navL);
+  const navR = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0x2aff5a }));
+  navR.position.set(5.85, 1.05, -0.2);
+  group.add(navR);
+  // Wing-root fairings so the wing meets the fuselage like a built plane.
+  for (const side of [-1, 1]) {
+    const fairing = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 2.0), red);
+    fairing.position.set(side * 0.95, 0.85, -0.2);
+    group.add(fairing);
+  }
 
   // Windscreen + side windows.
   const screen = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.7, 0.1), glass);
@@ -121,11 +179,17 @@ export function buildAircraft(THREE, airframeId) {
 }
 
 // Sync the mesh to the plane state each frame.
+// The mesh is built nose-at-local-(-Z); local -Z maps to world
+// (-sin ry, -cos ry), while the flight model flies forward along
+// (cos h, -sin h) — so the mesh yaw is heading - 90°, not heading.
+// (v1 used heading directly: the plane flew sideways, broadside to the
+// chase camera, and the wing ran fore-aft straight through the cockpit
+// camera in shot 2.)
 export function syncAircraft(mesh, plane) {
   mesh.position.set(plane.x, plane.y, plane.z);
   mesh.rotation.set(0, 0, 0);
   mesh.rotation.order = 'YXZ';
-  mesh.rotation.y = plane.heading;
+  mesh.rotation.y = plane.heading - Math.PI / 2;
   mesh.rotation.z = plane.roll;
   mesh.rotation.x = -plane.pitch;
   if (mesh.userData.prop) mesh.userData.prop.rotation.z = plane.propAngle;

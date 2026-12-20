@@ -115,13 +115,23 @@ export function stageShot(G, mode) {
     p.speed = 50; p.throttle = 0.78; p.flying = true; p.onGround = false;
     G.autopilot.target = ring; G.autopilot.mode = 'route';
   } else if (mode === 'squall') {
-    // Inside the squall, cockpit view, heat already high, divert box hot.
-    const w = G.weather;
-    p.x = w.frontX + 40; p.z = -200; p.y = 150;
-    p.heading = Math.PI * 0.5; p.speed = 52; p.throttle = 0.72;
+    // Inside the squall, cockpit view, heat already high, divert box hot —
+    // and the next ring in sight. Stage 500 m short of ring 1 on the
+    // route line, at the ring's height, and drag the squall front onto
+    // the plane: in v1 the plane sat 2.6 km from the ring, past the
+    // 1,577 m visibility, so the frame was a flat purple void.
+    const ring = G.rings[1] || { x: 1200, y: 140, z: -900 };
+    const prev = G.rings[0] || { x: 0, y: 120, z: 0 };
+    const dx = ring.x - prev.x, dz = ring.z - prev.z;
+    const dl = Math.hypot(dx, dz) || 1;
+    p.x = ring.x - (dx / dl) * 500; p.z = ring.z - (dz / dl) * 500; p.y = ring.y;
+    p.heading = Math.atan2(-(ring.z - p.z), ring.x - p.x);
+    p.speed = 52; p.throttle = 0.72;
     p.flying = true; p.onGround = false;
     G.engineHeat = 88;
-    G.autopilot.target = G.rings[1] || { x: 1200, y: 140, z: -900 };
+    const w = G.weather;
+    w.frontX = p.x; // the front's core sits on the plane for the shot
+    G.autopilot.target = ring;
     G.autopilot.mode = 'route';
   } else if (mode === 'final') {
     // Short final to the emergency strip on Pulau Run.

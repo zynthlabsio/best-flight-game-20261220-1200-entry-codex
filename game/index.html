@@ -12,6 +12,14 @@
 
 <!-- ============ HUD (visible while flying) ============ -->
 <div id="hud" class="hidden">
+  <!-- Cockpit frame: shown only in cockpit camera mode (first child, so
+       the HUD panels paint above it). -->
+  <div id="cockpit-frame" class="hidden">
+    <div class="ck-top"></div>
+    <div class="ck-left"></div>
+    <div class="ck-right"></div>
+    <div class="ck-dash"></div>
+  </div>
   <div id="topbar">
     <div id="hud-sortie">SORTIE 1 — FIRST LIGHT</div>
     <div id="hud-timer">06:00</div>

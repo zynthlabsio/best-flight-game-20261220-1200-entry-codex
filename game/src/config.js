@@ -33,6 +33,8 @@ export const ISLANDS = [
     strip: null, volcano: true, label: 'GUNUNG API' },
   { id: 'nailaka', name: 'Nailaka', x: 640, z: 520, r: 130, h: 26,
     strip: null, label: 'NAILAKA' },
+  { id: 'batuk', name: 'Batu Kora', x: -720, z: -380, r: 110, h: 22,
+    strip: null, label: 'BATU KORA' }, // low islet on the Neira–Run line, in the shot-1 sightline
   { id: 'pisang', name: 'Pulau Pisang', x: -900, z: 1150, r: 150, h: 30,
     strip: null, label: 'PULAU PISANG' },
 ];

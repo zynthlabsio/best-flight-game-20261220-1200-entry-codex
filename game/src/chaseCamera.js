@@ -13,13 +13,15 @@ export function createCameraRig(THREE, camera) {
 export function stepCamera(rig, plane, squallF, dt, t) {
   const cam = rig.camera;
   if (rig.mode === 'cockpit') {
-    // From the pilot's seat: ahead of the high wing, looking forward over
-    // the nose — the wing stays behind the camera, the prop frames the view.
+    // From the pilot's seat: ahead of the high wing (leading edge is
+    // 1.15 m ahead of centre) and just above the fuselage, looking
+    // forward over the nose — the wing and tail stay behind the camera,
+    // the nose frames the bottom of the view, the route stays ahead.
     const fx = Math.cos(plane.heading);
     const fz = -Math.sin(plane.heading);
-    const px = plane.x - fx * 2.6;
-    const pz = plane.z - fz * 2.6;
-    const py = plane.y + 1.35;
+    const px = plane.x + fx * 1.6;
+    const pz = plane.z + fz * 1.6;
+    const py = plane.y + 1.15;
     cam.position.set(px, py, pz);
     const lx = plane.x + fx * 60 + Math.sin(plane.roll) * 8;
     const lz = plane.z + fz * 60;

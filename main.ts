@@ -8,7 +8,7 @@
 //
 // The grader runs this twice; both runs must write the same bytes.
 
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier, DossierError } from './vendor/makefun-game.ts';
@@ -26,9 +26,32 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 
+// Recursively add owner-write so a tree copied from a read-only checkout
+// can be removed. Never touches the directory passed in by the caller.
+function makeWritable(p: string): void {
+  const st = lstatSync(p);
+  if (st.isSymbolicLink()) return;
+  if (st.isDirectory()) {
+    for (const e of readdirSync(p)) makeWritable(join(p, e));
+    chmodSync(p, 0o755);
+  } else {
+    chmodSync(p, 0o644);
+  }
+}
+
 function handIn(): void {
-  rmSync(outDir, { recursive: true, force: true });
+  // The grader's /output is a root-owned mount point: the program may not
+  // remove, rename, recreate or chmod /output itself (EACCES, exit 1).
+  // It starts empty, so clearing means removing only the entries INSIDE
+  // it — never the directory itself. Entries copied from a read-only
+  // checkout arrive read-only, so make each child writable first or the
+  // second run cannot clear the first run's output.
   mkdirSync(outDir, { recursive: true });
+  for (const entry of readdirSync(outDir)) {
+    const p = join(outDir, entry);
+    makeWritable(p);
+    rmSync(p, { recursive: true, force: true });
+  }
   cpSync(join(root, 'game'), join(outDir, 'game'), { recursive: true });
   mkdirSync(join(outDir, 'screenshots'), { recursive: true });
   if (existsSync(join(root, 'screenshots'))) {

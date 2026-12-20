@@ -2,6 +2,21 @@
 // One THREE.Points pool per effect, recycled every frame.
 import { mulberry32, range } from './rng.js';
 
+// A soft round dot: PointsMaterial without a map renders hard squares,
+// which read as grey artefacts at the frame edge in cockpit view.
+function dotTexture(THREE) {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.5, 'rgba(255,255,255,0.55)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
 export function createParticles(THREE, scene, count, color, size) {
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(count * 3);
@@ -11,6 +26,7 @@ export function createParticles(THREE, scene, count, color, size) {
   const mat = new THREE.PointsMaterial({
     color, size, transparent: true, opacity: 0.75,
     depthWrite: false, sizeAttenuation: true,
+    map: dotTexture(THREE), alphaTest: 0.05,
   });
   const points = new THREE.Points(geo, mat);
   points.frustumCulled = false;
@@ -49,14 +65,17 @@ export function volcanoSmoke(pool, volcano, t, dt) {
   stepParticles(pool, dt);
 }
 
-// Rain inside the squall, streaking past the plane.
+// Rain inside the squall, streaking past the plane. Drops spawn in a
+// ring 10–60 m out — never on top of the camera, where a near drop
+// becomes a huge square in cockpit view.
 export function squallRain(pool, plane, squallF, dt) {
   if (squallF < 0.05) { stepParticles(pool, dt); return; }
   const n = Math.floor(squallF * 14);
   const rng = mulberry32(Math.floor(performance.now() / 50) + 3);
+  const off = () => (rng() > 0.5 ? 1 : -1) * range(rng, 10, 60);
   for (let i = 0; i < n; i++) {
     spawn(pool,
-      plane.x + range(rng, -60, 60), plane.y + range(rng, 10, 60), plane.z + range(rng, -60, 60),
+      plane.x + off(), plane.y + range(rng, 10, 60), plane.z + off(),
       range(rng, -4, 4), range(rng, -70, -45), range(rng, -4, 4),
       range(rng, 0.6, 1.1));
   }

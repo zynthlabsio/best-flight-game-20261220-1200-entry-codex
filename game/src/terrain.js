@@ -36,7 +36,7 @@ export function groundHeightAt(x, z) {
   return h;
 }
 
-function makeLabelSprite(THREE, text) {
+function makeLabelSprite(THREE, text, scale) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 96;
   const g = c.getContext('2d');
@@ -49,7 +49,7 @@ function makeLabelSprite(THREE, text) {
   tex.anisotropy = 4;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
   const sp = new THREE.Sprite(mat);
-  sp.scale.set(220, 41, 1);
+  sp.scale.set(220 * scale, 41 * scale, 1);
   return sp;
 }
 
@@ -110,11 +110,43 @@ export function buildTerrain(THREE, scene) {
     mesh.castShadow = true;
     group.add(mesh);
 
-    // Sand ring at the waterline.
+    // Sand ring at the waterline, plus a pale reef flat just offshore
+    // so the coast reads as shallow water, not a hard green circle.
     const ring = new THREE.Mesh(new THREE.RingGeometry(isl.r * 0.92, isl.r * 1.06, 32), sandMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(isl.x, 0.9, isl.z);
     group.add(ring);
+    const reef = new THREE.Mesh(new THREE.RingGeometry(isl.r * 1.06, isl.r * 1.3, 32),
+      new THREE.MeshBasicMaterial({ color: 0x2a9d8f, transparent: true, opacity: 0.35, depthWrite: false }));
+    reef.rotation.x = -Math.PI / 2;
+    reef.position.set(isl.x, 0.7, isl.z);
+    group.add(reef);
+
+    // Anchored boats off the town shore: a hull, a mast, a cream sail.
+    if (isl.town) {
+      const brng = mulberry32(9000 + Math.floor(isl.x));
+      const boatHull = new THREE.MeshStandardMaterial({ color: 0x7a4a26, roughness: 0.9 });
+      const boatSail = new THREE.MeshStandardMaterial({ color: 0xf2e6c9, roughness: 0.9, side: THREE.DoubleSide });
+      for (let b = 0; b < 3; b++) {
+        const a = brng() * Math.PI * 2;
+        const d = isl.r * (1.12 + brng() * 0.25);
+        const bx = isl.x + Math.cos(a) * d, bz = isl.z + Math.sin(a) * d;
+        const boat = new THREE.Group();
+        const hull = new THREE.Mesh(new THREE.BoxGeometry(7, 1.4, 2.6), boatHull);
+        hull.position.y = 0.7;
+        boat.add(hull);
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 6.5, 5), trunkMat);
+        mast.position.y = 4.4;
+        boat.add(mast);
+        const sail = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 5.2), boatSail);
+        sail.position.set(1.6, 4.6, 0);
+        sail.rotation.y = Math.PI / 2;
+        boat.add(sail);
+        boat.position.set(bx, 0.4, bz);
+        boat.rotation.y = brng() * Math.PI * 2;
+        group.add(boat);
+      }
+    }
 
     // Volcano crater glow.
     if (isl.volcano) {
@@ -191,8 +223,9 @@ export function buildTerrain(THREE, scene) {
       group.add(sock);
     }
 
-    // Floating name label, readable from the air.
-    const label = makeLabelSprite(THREE, isl.label);
+    // Floating name label, readable from the air — scaled to the island
+    // so a small islet close to the camera does not fill the frame.
+    const label = makeLabelSprite(THREE, isl.label, Math.min(1, isl.r / 400));
     label.position.set(isl.x, isl.h + 90, isl.z);
     group.add(label);
   }

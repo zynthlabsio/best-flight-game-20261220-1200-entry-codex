@@ -94,7 +94,7 @@ function init() {
   terrainGroup = buildTerrain(THREE, scene);
   skyGroup = buildSky(THREE, scene);
   smokePool = createParticles(THREE, scene, 240, 0x8a8078, 26);
-  rainPool = createParticles(THREE, scene, 500, 0xaac4d8, 2.2);
+  rainPool = createParticles(THREE, scene, 500, 0xaac4d8, 1.3);
   crashPool = createParticles(THREE, scene, 160, 0x2a2a2a, 18);
 
   input = createInput();
@@ -142,6 +142,12 @@ function startSortie(sortieNo) {
   rings = buildRings(THREE, scene, s);
   G.ringsTotal = s.rings; G.ringsPassed = 0;
   G.rings = rings.rings;
+  // The autopilot's "all rings passed → land" flip reads G.nextRing, and
+  // it starts null: on the first frame of a shot that stages the plane
+  // already flying, the flip fired at once and the plane flew the landing
+  // glide to the destination strip instead of the route (shot 2 veered
+  // ~60° off the ring and dived). Initialise it here, with the rings.
+  G.nextRing = nextRing(rings.rings);
 
   weather = createWeather(s);
   G.weather = weather;
@@ -207,7 +213,12 @@ function startShotMode() {
     stageFullSortie(G);
     autopilot.active = true;
   }
-  G.phaseLabel = 'FLYING — SHOT ' + shot;
+  G.phaseLabel = 'FLYING — ' + G.sortie.name;
+  // Shot mode never shows the debug phase label mid-screen: the sortie
+  // name is already in the top bar, and the landing banner carries the
+  // grade. Hide the element outright so no phase change can leak a
+  // "FLYING — SHOT n" / "LANDED" label into a screenshot.
+  if (G.shotMode > 0) $('hud-phase').style.display = 'none';
 }
 
 function shotCheck(dt) {
@@ -272,8 +283,11 @@ function stepGame(dt, rawDt) {
       input.throttle = 1;
       input.pitch = plane.speed > 26 ? 0.5 : 0;
     }
-    if (G.phase === 'flying' && G.autopilot.mode === 'route' && !G.nextRing && plane.flying) {
+    if (G.phase === 'flying' && G.autopilot.mode === 'route' && plane.flying
+      && G.ringsPassed >= G.ringsTotal) {
       // All rings passed: head for the destination strip and land.
+      // (Count rings, not a null nextRing: the first frame after staging
+      // has not computed the next ring yet.)
       G.autopilot.mode = 'final';
     }
   } else {
@@ -379,6 +393,11 @@ function stepGame(dt, rawDt) {
   // World sync.
   syncAircraft(planeMesh, plane);
   stepCamera(rig, plane, G.squallF, rawDt, simTime);
+  // In the cockpit the prop disc sits 1.4 m ahead of the camera and a
+  // frozen blade would bar the frame — hide it there (the nose stays,
+  // and the DOM cockpit frame below carries the cabin).
+  if (planeMesh.userData.prop) planeMesh.userData.prop.visible = rig.mode !== 'cockpit';
+  $('cockpit-frame').classList.toggle('hidden', rig.mode !== 'cockpit');
   squallRain(rainPool, plane, G.squallF, rawDt);
   pulseRings(rings.rings, simTime);
   terrainGroup.userData.seaTex.offset.y += rawDt * 0.004;
