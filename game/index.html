@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BANDA SEA MAIL — island-hopping mail run</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="game.css">
+</head>
+<body>
+<div id="view"></div>
+
+<!-- ============ HUD (visible while flying) ============ -->
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div id="hud-sortie">SORTIE 1 — FIRST LIGHT</div>
+    <div id="hud-timer">06:00</div>
+    <div id="hud-clock">T+00:00</div>
+    <div id="hud-score">0 PTS</div>
+    <div id="hud-mail">0 / 12 BAGS</div>
+  </div>
+  <div id="hud-banner" style="display:none"></div>
+
+  <div id="mission-panel" class="panel">
+    <div class="panel-title">MISSION</div>
+    <div id="mission-route">Banda Neira → Pulau Run</div>
+    <div id="mission-ring">NEXT RING — M</div>
+    <div class="mission-row"><span id="mission-wind">WIND 4 KT</span><span id="mission-vis">VIS 3400 M</span></div>
+    <div id="mission-checklist"></div>
+  </div>
+
+  <div id="damage-panel" class="panel">
+    <div class="panel-title">DAMAGE — 6 SYSTEMS</div>
+    <div id="damage-list"></div>
+    <div id="divert-box">
+      <div class="panel-title">DIVERT DECISION</div>
+      <div id="divert-risk">0% ENGINE-OUT RISK IF YOU PRESS ON</div>
+      <div id="divert-alt">DIVERT → Banda Neira (home)</div>
+      <div class="divert-hint">Press X to divert — safe landing, mail bonus lost</div>
+    </div>
+  </div>
+
+  <div id="center-hud">
+    <div id="crosshair">+</div>
+    <div class="chud" id="hud-alt">0 FT</div>
+    <div class="chud" id="hud-spd">0 KT</div>
+    <div class="chud" id="hud-hdg">000°</div>
+    <div class="chud small" id="hud-vs">+0 FPM</div>
+    <div class="chud small" id="hud-throttle">0% THR</div>
+    <div id="hud-phase">FLYING</div>
+  </div>
+
+  <div id="map-panel" class="panel">
+    <canvas id="minimap" width="230" height="170"></canvas>
+    <div id="fuel-row"><div id="fuel-track"><div id="fuel-bar" class="fuel-fill"></div></div></div>
+    <div id="fuel-text">FUEL 100% — 0 NM RANGE</div>
+  </div>
+
+  <div id="inst-panel">
+    <canvas id="instruments" width="490" height="118"></canvas>
+  </div>
+
+  <div id="radio-panel" class="panel">
+    <div class="panel-title">RADIO — BANDA TOWER</div>
+    <div id="radio-feed"></div>
+  </div>
+
+  <div id="landing-banner" class="hidden"></div>
+  <div id="controls-hint">W/S throttle · ←→ roll · ↑↓ pitch · A/D rudder · F flaps · G gear · SPACE brake · V camera · X divert · P pause</div>
+</div>
+
+<!-- ============ TITLE ============ -->
+<div id="screen-title" class="screen">
+  <div class="screen-box">
+    <h1>BANDA SEA MAIL</h1>
+    <h2>island-hopping mail run · Banda Sea, Maluku · dawn</h2>
+    <p>9 sorties · 3 airframes · 12 refits · 6-part damage · squall divert calls · flight recorder &amp; WHAT HAPPENED debrief</p>
+    <p class="dim">Fly the mail between the nutmeg islands. The squall is coming across the route — press on, or divert and live to fly tomorrow.</p>
+    <p class="title-sorties">0/9 sorties flown — 0 bags delivered</p>
+    <p class="title-feats">Feats: none yet — the dawn is young</p>
+    <button id="btn-fly">FLY THE MAIL — ENTER</button>
+    <button id="btn-hangar" class="ghost">HANGAR (H)</button>
+    <p class="dim small">Keyboard: W/S throttle, arrows fly, F flaps, G gear, V camera, X divert, P pause. No mouse needed.</p>
+  </div>
+</div>
+
+<!-- ============ BRIEFING ============ -->
+<div id="screen-briefing" class="screen hidden">
+  <div class="screen-box">
+    <h2 class="brief-name">SORTIE 1 — FIRST LIGHT</h2>
+    <p class="brief-route"></p>
+    <p class="brief-text"></p>
+    <p class="brief-meta"></p>
+    <p class="brief-hangar"></p>
+    <p class="brief-weather"></p>
+    <button id="btn-start">TAKE OFF — ENTER</button>
+    <button id="btn-back-title" class="ghost">BACK</button>
+  </div>
+</div>
+
+<!-- ============ HANGAR ============ -->
+<div id="screen-hangar" class="screen hidden">
+  <div class="screen-box wide">
+    <h2>HANGAR — AIRFRAMES &amp; REFITS</h2>
+    <p class="dim">Click an airframe or a refit to fit it. Every refit changes how the plane flies.</p>
+    <h3>AIRFRAMES</h3>
+    <div class="hangar-airframes"></div>
+    <h3>REFITS — 12 FITTED FREE FOR THIS RUN</h3>
+    <div class="hangar-refits"></div>
+    <button id="btn-hangar-done">DONE — BACK TO BRIEFING</button>
+  </div>
+</div>
+
+<!-- ============ DEBRIEF ============ -->
+<div id="screen-debrief" class="screen hidden">
+  <div class="screen-box wide">
+    <h2 class="debrief-title">WHAT HAPPENED</h2>
+    <p class="debrief-outcome"></p>
+    <div class="debrief-lines"></div>
+    <h3>FLIGHT RECORDER</h3>
+    <div class="debrief-timeline"></div>
+    <h3>PILOT LOG</h3>
+    <div class="debrief-log"></div>
+    <p class="debrief-next"></p>
+    <button id="btn-next">NEXT SORTIE — ENTER</button>
+    <button id="btn-refly" class="ghost">RE-FLY THIS SORTIE (B)</button>
+  </div>
+</div>
+
+<!-- ============ PAUSE ============ -->
+<div id="screen-pause" class="screen hidden">
+  <div class="screen-box">
+    <h2>PAUSED</h2>
+    <p>The mail waits. The squall does not.</p>
+    <button id="btn-resume">RESUME — P</button>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
